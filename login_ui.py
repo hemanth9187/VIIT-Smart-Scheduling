@@ -1,5 +1,5 @@
 import streamlit as st
-from auth import authenticate, connect
+from auth import authenticate, connect, reset_account_password
 
 def require_login():
     user = st.session_state.get("authenticated_user")
@@ -88,6 +88,62 @@ def require_login():
                     st.error(
                         "Incorrect credentials or selected portal."
                     )
+
+
+        with st.expander("Forgot Password?"):
+            st.caption("Reset your password using your recovery code.")
+
+            with st.form("password_reset_form", clear_on_submit=True):
+
+                portal = st.selectbox(
+                    "Select Account",
+                    ["Administrator", "Head of Department"]
+                )
+
+                reset_role = (
+                    "admin" if portal == "Administrator" else "hod"
+                )
+
+                recovery = st.text_input(
+                    "Recovery Code",
+                    type="password"
+                )
+
+                new_password = st.text_input(
+                    "New Password (minimum 6 characters)",
+                    type="password"
+                )
+
+                confirm_password = st.text_input(
+                    "Confirm Password",
+                    type="password"
+                )
+
+                submitted_reset = st.form_submit_button(
+                    "Reset Password",
+                    type="primary",
+                    width="stretch"
+                )
+
+            if submitted_reset:
+                if len(new_password) < 6:
+                    st.error("Minimum 6 characters required.")
+
+                elif new_password != confirm_password:
+                    st.error("Passwords do not match.")
+
+                elif reset_account_password(
+                    reset_role,
+                    reset_role,
+                    recovery,
+                    new_password
+                ):
+                    st.success(
+                        "Password reset successful. Please sign in."
+                    )
+
+                else:
+                    st.error("Password reset failed. Check your recovery code.")
 
         st.caption("VIIT Academic Administration System")
 

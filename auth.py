@@ -59,9 +59,9 @@ def create_user(username, full_name, password, role):
     if not username or not full_name:
         raise ValueError("Username and name are required.")
 
-    if len(password) < 12:
+    if len(password) < 6:
         raise ValueError(
-            "Password must contain at least 12 characters."
+            "Password must contain at least 6 characters."
         )
 
     if role not in ("admin", "hod"):
@@ -130,8 +130,8 @@ def setup_accounts():
                 print("Passwords do not match.")
                 continue
 
-            if len(password) < 12:
-                print("Use at least 12 characters.")
+            if len(password) < 6:
+                print("Use at least 6 characters.")
                 continue
 
             create_user(username, name, password, role)
@@ -155,9 +155,9 @@ def setup_cloud_accounts():
         if not password:
             continue
 
-        if len(password) < 12:
+        if len(password) < 6:
             raise ValueError(
-                f"{env_key} requires at least 12 characters."
+                f"{env_key} requires at least 6 characters."
             )
 
         with connect() as conn:
@@ -176,6 +176,54 @@ def setup_cloud_accounts():
                         (username,)
                     ).fetchone():
                         raise
+
+
+def reset_account_password(username, role, recovery_code, new_password):
+    import os
+
+    recovery_keys = {
+        "admin": "VIIT_ADMIN_RECOVERY_CODE",
+        "hod": "VIIT_HOD_RECOVERY_CODE"
+    }
+
+    if role not in recovery_keys:
+        return False
+
+    if username.strip().lower() != role:
+        return False
+
+    expected = os.getenv(recovery_keys[role], "")
+
+    if len(expected) < 32:
+        return False
+
+    if not hmac.compare_digest(
+        recovery_code.encode("utf-8"),
+        expected.encode("utf-8")
+    ):
+        return False
+
+    if len(new_password) < 6:
+        return False
+
+    salt = secrets.token_hex(32)
+    hashed = password_hash(new_password, salt)
+
+    with connect() as conn:
+        result = conn.execute("""
+            UPDATE users
+            SET password_hash = ?, salt = ?
+            WHERE username = ?
+            AND role = ?
+            AND active = 1
+        """, (
+            hashed,
+            salt,
+            username.strip().lower(),
+            role
+        ))
+
+        return result.rowcount == 1
 
 if __name__ == "__main__":
     setup_accounts()
