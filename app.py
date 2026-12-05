@@ -22,14 +22,19 @@ st.set_page_config(
 from login_ui import require_login
 from approval_service import perform_action, get_history
 
+# Initialize database before authentication
+store = Store()
+
+from auth import initialize, setup_cloud_accounts
+initialize()
+setup_cloud_accounts()
+
 user = require_login()
 role = user["role"]
 
 if role not in ("admin", "hod"):
     st.error("Access denied.")
     st.stop()
-
-store = Store()
 
 MODULES = {
     "Academic Calendar": ("calendar", "calendar_rows"),

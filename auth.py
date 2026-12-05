@@ -140,5 +140,42 @@ def setup_accounts():
 
     print("\nACCOUNT SETUP COMPLETED")
 
+
+def setup_cloud_accounts():
+    import os
+
+    accounts = [
+        ("admin", "Administrator", "VIIT_ADMIN_PASSWORD", "admin"),
+        ("hod", "Head of Department", "VIIT_HOD_PASSWORD", "hod")
+    ]
+
+    for username, name, env_key, role in accounts:
+        password = os.getenv(env_key)
+
+        if not password:
+            continue
+
+        if len(password) < 12:
+            raise ValueError(
+                f"{env_key} requires at least 12 characters."
+            )
+
+        with connect() as conn:
+            existing = conn.execute(
+                "SELECT id FROM users WHERE username = ?",
+                (username,)
+            ).fetchone()
+
+        if not existing:
+            try:
+                create_user(username, name, password, role)
+            except sqlite3.IntegrityError:
+                with connect() as conn:
+                    if not conn.execute(
+                        "SELECT id FROM users WHERE username = ?",
+                        (username,)
+                    ).fetchone():
+                        raise
+
 if __name__ == "__main__":
     setup_accounts()
