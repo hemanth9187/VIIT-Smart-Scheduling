@@ -95,9 +95,12 @@ def test_short_secret_stops_startup(accounts, monkeypatch):
 
 
 def test_demo_accounts_need_demo_mode(accounts, monkeypatch):
-    monkeypatch.delenv("VIIT_DEMO_MODE", raising=False)
     accounts.setup_demo_accounts()
+    monkeypatch.setenv("VIIT_DEMO_MODE", "false")
     assert accounts.demo_account("hod") is None
+
+    monkeypatch.delenv("VIIT_DEMO_MODE", raising=False)  # default: on
+    assert accounts.demo_account("hod")["role"] == "hod"
 
     monkeypatch.setenv("VIIT_DEMO_MODE", "true")
     assert accounts.demo_account("admin")["role"] == "admin"

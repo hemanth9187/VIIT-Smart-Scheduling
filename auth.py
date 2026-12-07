@@ -199,12 +199,14 @@ DEMO_ACCOUNTS = {
 
 
 def demo_mode():
-    """Password-free demo sign-in. Turn on with VIIT_DEMO_MODE=true."""
+    """Password-free demo sign-in. On by default; VIIT_DEMO_MODE=false restores passwords."""
     import os
     value = os.getenv("VIIT_DEMO_MODE")
     if value is None:
         value = _streamlit_secret("VIIT_DEMO_MODE")
-    return str(value or "").strip().lower() in ("1", "true", "yes", "on")
+    if value is None or str(value).strip() == "":
+        return True  # demonstration release: one-click demo logins by default
+    return str(value).strip().lower() not in ("0", "false", "no", "off")
 
 
 def _streamlit_secret(name):
