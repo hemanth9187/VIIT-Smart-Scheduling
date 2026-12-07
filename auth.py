@@ -2,11 +2,28 @@ import hashlib
 import hmac
 import secrets
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from getpass import getpass
 
 DB = Path(__file__).resolve().parent / "data" / "viit.db"
 ITERATIONS = 600000
+
+# Account security policy (single source of truth for every entry point)
+MIN_PASSWORD_LENGTH = 10
+MAX_FAILED_ATTEMPTS = 5
+LOCKOUT_MINUTES = 15
+
+# Used so a login for an unknown username costs the same time as a real one
+_DUMMY_SALT = secrets.token_hex(32)
+
+
+def validate_password(password):
+    """Raise ValueError with a user-friendly message if the password is too weak."""
+    if len(password or "") < MIN_PASSWORD_LENGTH:
+        raise ValueError(
+            f"Password must contain at least {MIN_PASSWORD_LENGTH} characters."
+        )
 
 def connect():
     if not DB.exists():
@@ -42,7 +59,69 @@ def initialize():
             comments TEXT,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         );
+
+        CREATE TABLE IF NOT EXISTS login_attempts (
+            key TEXT PRIMARY KEY,
+            failures INTEGER NOT NULL DEFAULT 0,
+            locked_until TEXT
+        );
         """)
+
+
+# ---------------------------------------------------------------------------
+# Brute-force protection: stored in the database, so it applies across
+# browser sessions (a new tab or cleared cookies does not reset it).
+# ---------------------------------------------------------------------------
+def _ensure_attempts_table(conn):
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS login_attempts (
+            key TEXT PRIMARY KEY,
+            failures INTEGER NOT NULL DEFAULT 0,
+            locked_until TEXT
+        )
+    """)
+
+
+def lockout_remaining(key):
+    """Seconds until `key` (e.g. 'login:admin') may try again; 0 if not locked."""
+    with connect() as conn:
+        _ensure_attempts_table(conn)
+        row = conn.execute(
+            "SELECT locked_until FROM login_attempts WHERE key = ?", (key,)
+        ).fetchone()
+
+    if not row or not row["locked_until"]:
+        return 0
+
+    until = datetime.fromisoformat(row["locked_until"])
+    remaining = (until - datetime.now(timezone.utc)).total_seconds()
+    return max(0, int(remaining))
+
+
+def _record_failure(key):
+    with connect() as conn:
+        _ensure_attempts_table(conn)
+        conn.execute("""
+            INSERT INTO login_attempts (key, failures) VALUES (?, 1)
+            ON CONFLICT(key) DO UPDATE SET failures = failures + 1
+        """, (key,))
+        failures = conn.execute(
+            "SELECT failures FROM login_attempts WHERE key = ?", (key,)
+        ).fetchone()["failures"]
+
+        if failures >= MAX_FAILED_ATTEMPTS:
+            until = datetime.now(timezone.utc) + timedelta(minutes=LOCKOUT_MINUTES)
+            conn.execute(
+                "UPDATE login_attempts SET failures = 0, locked_until = ? WHERE key = ?",
+                (until.isoformat(), key)
+            )
+
+
+def _clear_failures(key):
+    with connect() as conn:
+        _ensure_attempts_table(conn)
+        conn.execute("DELETE FROM login_attempts WHERE key = ?", (key,))
+
 
 def password_hash(password, salt):
     return hashlib.pbkdf2_hmac(
@@ -59,10 +138,7 @@ def create_user(username, full_name, password, role):
     if not username or not full_name:
         raise ValueError("Username and name are required.")
 
-    if len(password) < 6:
-        raise ValueError(
-            "Password must contain at least 6 characters."
-        )
+    validate_password(password)
 
     if role not in ("admin", "hod"):
         raise ValueError("Invalid account role.")
@@ -78,21 +154,34 @@ def create_user(username, full_name, password, role):
         """, (username, full_name, hashed, salt, role))
 
 def authenticate(username, password):
+    """Return the user dict, or None. Locked-out usernames always get None;
+    call lockout_remaining('login:<username>') to show the wait time."""
+    username = (username or "").strip().lower()
+    key = "login:" + username
+
+    if lockout_remaining(key):
+        return None
+
     with connect() as conn:
         user = conn.execute("""
             SELECT * FROM users
             WHERE username = ? AND active = 1
-        """, (username.strip().lower(),)).fetchone()
+        """, (username,)).fetchone()
 
     if not user:
+        password_hash(password or "", _DUMMY_SALT)  # equal timing for unknown users
+        _record_failure(key)
         return None
 
-    hashed = password_hash(password, user["salt"])
+    hashed = password_hash(password or "", user["salt"])
 
     if not hmac.compare_digest(
         hashed, user["password_hash"]
     ):
+        _record_failure(key)
         return None
+
+    _clear_failures(key)
 
     return {
         "id": user["id"],
@@ -130,8 +219,8 @@ def setup_accounts():
                 print("Passwords do not match.")
                 continue
 
-            if len(password) < 6:
-                print("Use at least 6 characters.")
+            if len(password) < MIN_PASSWORD_LENGTH:
+                print(f"Use at least {MIN_PASSWORD_LENGTH} characters.")
                 continue
 
             create_user(username, name, password, role)
@@ -155,9 +244,10 @@ def setup_cloud_accounts():
         if not password:
             continue
 
-        if len(password) < 6:
+        if len(password) < MIN_PASSWORD_LENGTH:
             raise ValueError(
-                f"{env_key} requires at least 6 characters."
+                f"{env_key} requires at least {MIN_PASSWORD_LENGTH} characters. "
+                "Update it in your hosting secrets / .env and restart."
             )
 
         with connect() as conn:
@@ -192,19 +282,26 @@ def reset_account_password(username, role, recovery_code, new_password):
     if username.strip().lower() != role:
         return False
 
+    key = "reset:" + role
+    if lockout_remaining(key):
+        return False
+
     expected = os.getenv(recovery_keys[role], "")
 
     if len(expected) < 32:
         return False
 
     if not hmac.compare_digest(
-        recovery_code.encode("utf-8"),
+        (recovery_code or "").encode("utf-8"),
         expected.encode("utf-8")
     ):
+        _record_failure(key)
         return False
 
-    if len(new_password) < 6:
+    if len(new_password or "") < MIN_PASSWORD_LENGTH:
         return False
+
+    _clear_failures(key)
 
     salt = secrets.token_hex(32)
     hashed = password_hash(new_password, salt)

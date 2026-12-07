@@ -1,6 +1,6 @@
 import secrets
 from getpass import getpass
-from auth import connect, password_hash
+from auth import connect, password_hash, MIN_PASSWORD_LENGTH
 
 print("\n===== VIIT PASSWORD RESET =====")
 print("1. Administrator")
@@ -28,8 +28,8 @@ while True:
     password = getpass("Enter new password: ")
     confirm = getpass("Confirm new password: ")
 
-    if len(password) < 12:
-        print("Use at least 12 characters.")
+    if len(password) < MIN_PASSWORD_LENGTH:
+        print(f"Use at least {MIN_PASSWORD_LENGTH} characters.")
         continue
 
     if password != confirm:

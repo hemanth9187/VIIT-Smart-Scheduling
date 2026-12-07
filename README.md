@@ -18,6 +18,14 @@ python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8502
 ```
 Set GOOGLE_API_KEY in .env for AI chat, using a supported Gemini model for your account. Never share the key. Create separate private passwords for admin and hod when prompted. Open http://127.0.0.1:8502. Do not expose this local pilot publicly.
 
+## Accounts and sign-in security
+- Passwords must be at least 10 characters. This applies to setup, recovery, `reset_password.py` and cloud secrets.
+- After 5 wrong passwords (or recovery codes) the account is locked for 15 minutes. The login screen shows how long is left.
+- Cloud deployments: `VIIT_ADMIN_PASSWORD` and `VIIT_HOD_PASSWORD` must be at least 10 characters, or the app stops at startup with a clear message.
+
+## GitHub Codespaces
+The dev container installs requirements and runs `streamlit run app.py` with Streamlit's default CORS and XSRF protection left on.
+
 ## Workflow
 Administrator reviews input data, generates a draft, and requests HoD approval. HoD reviews the exact draft and approves or rejects. Administrator confirms publication of the approved version. AI chat cannot approve or publish. Final Reports Center exports published PDF/Excel reports. Notifications are in-app. Publish seating before roster; publish timetable before workload (roster optional). Calendar publication is not enforced as a prerequisite for other modules.
 

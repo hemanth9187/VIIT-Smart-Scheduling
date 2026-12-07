@@ -1,5 +1,13 @@
 import streamlit as st
-from auth import authenticate, connect, reset_account_password
+from auth import (
+    authenticate, connect, reset_account_password,
+    lockout_remaining, MIN_PASSWORD_LENGTH
+)
+
+
+def _wait_text(seconds):
+    minutes = max(1, (seconds + 59) // 60)
+    return f"{minutes} minute{'s' if minutes != 1 else ''}"
 
 def require_login():
     user = st.session_state.get("authenticated_user")
@@ -70,6 +78,14 @@ def require_login():
                 )
 
             if submitted:
+                wait = lockout_remaining("login:" + (username or "").strip().lower())
+                if wait:
+                    st.error(
+                        "Too many failed sign-in attempts. "
+                        f"Try again in {_wait_text(wait)}."
+                    )
+                    st.stop()
+
                 account = authenticate(username, password)
 
                 expected = (
@@ -110,7 +126,7 @@ def require_login():
                 )
 
                 new_password = st.text_input(
-                    "New Password (minimum 6 characters)",
+                    f"New Password (minimum {MIN_PASSWORD_LENGTH} characters)",
                     type="password"
                 )
 
@@ -126,8 +142,15 @@ def require_login():
                 )
 
             if submitted_reset:
-                if len(new_password) < 6:
-                    st.error("Minimum 6 characters required.")
+                reset_wait = lockout_remaining("reset:" + reset_role)
+                if reset_wait:
+                    st.error(
+                        "Too many failed recovery attempts. "
+                        f"Try again in {_wait_text(reset_wait)}."
+                    )
+
+                elif len(new_password) < MIN_PASSWORD_LENGTH:
+                    st.error(f"Minimum {MIN_PASSWORD_LENGTH} characters required.")
 
                 elif new_password != confirm_password:
                     st.error("Passwords do not match.")
