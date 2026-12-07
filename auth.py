@@ -201,7 +201,26 @@ DEMO_ACCOUNTS = {
 def demo_mode():
     """Password-free demo sign-in. Turn on with VIIT_DEMO_MODE=true."""
     import os
-    return os.getenv("VIIT_DEMO_MODE", "").strip().lower() in ("1", "true", "yes", "on")
+    value = os.getenv("VIIT_DEMO_MODE")
+    if value is None:
+        value = _streamlit_secret("VIIT_DEMO_MODE")
+    return str(value or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _streamlit_secret(name):
+    """Read a Streamlit Cloud secret, top level or inside any [section].
+    Returns None outside Streamlit or when the secret is not set."""
+    try:
+        import streamlit as st
+        secrets_ = st.secrets
+        if name in secrets_:
+            return secrets_[name]
+        for section in secrets_.values():
+            if hasattr(section, "get") and section.get(name) is not None:
+                return section.get(name)
+    except Exception:
+        pass
+    return None
 
 
 def setup_demo_accounts():
