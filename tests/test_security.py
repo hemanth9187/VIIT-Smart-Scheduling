@@ -92,3 +92,14 @@ def test_short_secret_stops_startup(accounts, monkeypatch):
     monkeypatch.setenv("VIIT_HOD_PASSWORD", "short")
     with pytest.raises(ValueError, match="VIIT_HOD_PASSWORD"):
         restart(accounts, monkeypatch)
+
+
+def test_demo_accounts_need_demo_mode(accounts, monkeypatch):
+    monkeypatch.delenv("VIIT_DEMO_MODE", raising=False)
+    accounts.setup_demo_accounts()
+    assert accounts.demo_account("hod") is None
+
+    monkeypatch.setenv("VIIT_DEMO_MODE", "true")
+    assert accounts.demo_account("admin")["role"] == "admin"
+    assert accounts.demo_account("hod")["role"] == "hod"
+    assert accounts.demo_account("faculty") is None

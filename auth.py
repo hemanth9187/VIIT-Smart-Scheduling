@@ -192,6 +192,46 @@ def authenticate(username, password):
         "faculty_id": user["faculty_id"]
     }
 
+DEMO_ACCOUNTS = {
+    "admin": ("admin", "Administrator (Demo)"),
+    "hod": ("hod", "Head of Department (Demo)"),
+}
+
+
+def demo_mode():
+    """Password-free demo sign-in. Turn on with VIIT_DEMO_MODE=true."""
+    import os
+    return os.getenv("VIIT_DEMO_MODE", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def setup_demo_accounts():
+    """Make sure the admin and hod accounts exist. Accounts created here get a
+    random password nobody knows; in demo mode they are entered by button."""
+    for role, (username, full_name) in DEMO_ACCOUNTS.items():
+        with connect() as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM users WHERE username = ?", (username,)
+            ).fetchone()
+        if not exists:
+            try:
+                create_user(username, full_name, secrets.token_urlsafe(24), role)
+            except sqlite3.IntegrityError:
+                pass
+
+
+def demo_account(role):
+    """Return the demo user for a role, or None when demo mode is off."""
+    if not demo_mode() or role not in DEMO_ACCOUNTS:
+        return None
+    with connect() as conn:
+        user = conn.execute(
+            "SELECT id, username, full_name, role, faculty_id FROM users "
+            "WHERE username = ? AND role = ? AND active = 1",
+            (DEMO_ACCOUNTS[role][0], role)
+        ).fetchone()
+    return dict(user) if user else None
+
+
 def setup_accounts():
     initialize()
 

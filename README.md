@@ -26,7 +26,8 @@ Set GOOGLE_API_KEY in .env for AI chat, using a supported Gemini model for your 
 3. **Storage.** Data lives in one SQLite file.
    - On a host with a persistent disk (Render, Railway, Fly.io, a VM), set `VIIT_DB_PATH` to a file on that disk, e.g. `/data/viit.db`. Data then survives restarts and redeploys.
    - Streamlit Community Cloud has no persistent disk: users, drafts, approvals and history are wiped on every restart. The sidebar shows a "Demo storage" notice. Admins can download a backup under **Data Management → Database backup and restore** and restore it after a restart. A restore is checked first (valid database, required tables, an active admin), saves the current data to `backups/`, and signs everyone out.
-4. Treat this as a demonstration deployment: share it only with reviewers and staff who need it.
+4. **Demo mode (no passwords).** Add the secret `VIIT_DEMO_MODE = "true"`. The login page then shows two buttons, **Enter as Administrator** and **Enter as Head of Department**, and the sidebar has **Switch role** to change between them. Password secrets are ignored in demo mode. Anyone with the link gets full Admin and HoD access, so use it only for a demonstration with sample data. Remove the secret to bring back password sign-in.
+5. Treat this as a demonstration deployment: share it only with reviewers and staff who need it.
 
 ## Accounts and sign-in security
 - Passwords must be at least 10 characters. This applies to setup, recovery, `reset_password.py` and cloud secrets.

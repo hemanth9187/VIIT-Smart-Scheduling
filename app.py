@@ -25,9 +25,12 @@ from approval_service import perform_action, get_history
 # Initialize database before authentication
 store = Store()
 
-from auth import initialize, setup_cloud_accounts
+from auth import initialize, setup_cloud_accounts, demo_mode, setup_demo_accounts
 initialize()
-setup_cloud_accounts()
+if demo_mode():
+    setup_demo_accounts()
+else:
+    setup_cloud_accounts()
 
 user = require_login()
 role = user["role"]
@@ -230,7 +233,7 @@ with st.sidebar:
 
     st.divider()
     from storage import persistent_storage_configured
-    if not persistent_storage_configured() and os.getenv("VIIT_ADMIN_PASSWORD"):
+    if not persistent_storage_configured() and (os.getenv("VIIT_ADMIN_PASSWORD") or demo_mode()):
         st.caption(
             "⚠️ Demo storage: data resets when the app restarts. "
             "Admins can back up and restore it under Data Management."

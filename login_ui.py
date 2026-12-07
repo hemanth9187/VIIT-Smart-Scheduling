@@ -1,8 +1,33 @@
 import streamlit as st
 from auth import (
     authenticate, connect, reset_account_password,
-    lockout_remaining, MIN_PASSWORD_LENGTH
+    lockout_remaining, MIN_PASSWORD_LENGTH,
+    demo_mode, demo_account
 )
+
+
+def _demo_entry():
+    """Demo mode: one click per role, no passwords."""
+    st.info("Demo mode: choose a role to explore the system. No password needed.")
+
+    admin_col, hod_col = st.columns(2)
+    chosen = None
+    with admin_col:
+        if st.button("🛠️ Enter as Administrator", type="primary", width="stretch"):
+            chosen = "admin"
+        st.caption("Generate drafts, request approval, publish.")
+    with hod_col:
+        if st.button("✅ Enter as Head of Department", type="primary", width="stretch"):
+            chosen = "hod"
+        st.caption("Review drafts, approve or reject.")
+
+    if chosen:
+        account = demo_account(chosen)
+        if account:
+            st.session_state.clear()
+            st.session_state["authenticated_user"] = account
+            st.rerun()
+        st.error("Demo account not available. Restart the app.")
 
 
 def _wait_text(seconds):
@@ -33,7 +58,10 @@ def require_login():
                     else "Head of Department"
                 )
 
-                if st.button("Logout", width="stretch"):
+                if st.button(
+                    "Switch role" if demo_mode() else "Logout",
+                    width="stretch"
+                ):
                     st.session_state.clear()
                     st.rerun()
 
@@ -55,6 +83,13 @@ def require_login():
     with center:
         st.title("🎓 VIIT Smart Scheduling")
         st.caption("Academic Administration Portal")
+
+        if demo_mode():
+            with st.container(border=True):
+                st.subheader("Welcome")
+                _demo_entry()
+            st.caption("VIIT Academic Administration System")
+            st.stop()
 
         with st.container(border=True):
             st.subheader("Welcome Back")
