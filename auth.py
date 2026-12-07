@@ -6,7 +6,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from getpass import getpass
 
-DB = Path(__file__).resolve().parent / "data" / "viit.db"
+from storage import DB_PATH, open_db
+
+DB = DB_PATH
 ITERATIONS = 600000
 
 # Account security policy (single source of truth for every entry point)
@@ -29,8 +31,7 @@ def connect():
     if not DB.exists():
         raise RuntimeError("Existing database not found.")
 
-    conn = sqlite3.connect(DB)
-    conn.row_factory = sqlite3.Row
+    conn = open_db(DB)
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
 

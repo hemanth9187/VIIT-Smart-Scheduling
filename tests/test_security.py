@@ -1,0 +1,61 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+import auth
+from storage import Store
+
+
+@pytest.fixture
+def accounts(tmp_path, monkeypatch):
+    Store(tmp_path / "auth.db")
+    monkeypatch.setattr(auth, "DB", tmp_path / "auth.db")
+    monkeypatch.setattr(auth, "ITERATIONS", 1000)
+    monkeypatch.setenv("VIIT_ADMIN_RECOVERY_CODE", "recovery-code-0123456789abcdefghijkl")
+    auth.initialize()
+    auth.create_user("admin", "Administrator", "correct-horse-1", "admin")
+    return auth
+
+
+def test_short_password_rejected(accounts):
+    with pytest.raises(ValueError):
+        accounts.create_user("hod", "HoD", "short", "hod")
+
+
+def test_correct_password_signs_in(accounts):
+    assert accounts.authenticate("admin", "correct-horse-1")
+
+
+def test_lockout_after_repeated_failures(accounts):
+    for _ in range(accounts.MAX_FAILED_ATTEMPTS):
+        assert accounts.authenticate("admin", "wrong-password") is None
+    assert accounts.lockout_remaining("login:admin") > 0
+    # Even the right password is refused while locked
+    assert accounts.authenticate("admin", "correct-horse-1") is None
+
+
+def test_lock_expires(accounts):
+    for _ in range(accounts.MAX_FAILED_ATTEMPTS):
+        accounts.authenticate("admin", "wrong-password")
+    past = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
+    with accounts.connect() as c:
+        c.execute("UPDATE login_attempts SET locked_until=? WHERE key='login:admin'", (past,))
+    assert accounts.lockout_remaining("login:admin") == 0
+    assert accounts.authenticate("admin", "correct-horse-1")
+
+
+def test_unknown_user_is_rejected(accounts):
+    assert accounts.authenticate("nobody", "whatever-password") is None
+
+
+def test_recovery_code_flow(accounts):
+    assert not accounts.reset_account_password("admin", "admin", "bad-code", "new-password-1")
+    assert not accounts.reset_account_password("admin", "admin", "recovery-code-0123456789abcdefghijkl", "short")
+    assert accounts.reset_account_password("admin", "admin", "recovery-code-0123456789abcdefghijkl", "new-password-1")
+    assert accounts.authenticate("admin", "new-password-1")
+
+
+def test_recovery_lockout(accounts):
+    for _ in range(accounts.MAX_FAILED_ATTEMPTS):
+        accounts.reset_account_password("admin", "admin", "bad-code", "new-password-1")
+    assert not accounts.reset_account_password("admin", "admin", "recovery-code-0123456789abcdefghijkl", "new-password-1")

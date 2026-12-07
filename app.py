@@ -229,6 +229,12 @@ with st.sidebar:
     )
 
     st.divider()
+    from storage import persistent_storage_configured
+    if not persistent_storage_configured() and os.getenv("VIIT_ADMIN_PASSWORD"):
+        st.caption(
+            "⚠️ Demo storage: data resets when the app restarts. "
+            "Admins can back up and restore it under Data Management."
+        )
     st.caption("VIIT Academic Administration")
 
 
@@ -933,6 +939,8 @@ elif page == "Final Reports Center":
 elif page == "Data Management":
     from data_management import render
     render(user)
+    import db_backup
+    db_backup.render(user)
 
 elif page == "AI Assistant":
     if role != "admin":

@@ -5,7 +5,8 @@ import sqlite3, datetime
 def upgrade():
     backup=Path('backups')/('corrections_'+datetime.datetime.now().strftime('%Y%m%d_%H%M%S')+'.db')
     backup.parent.mkdir(exist_ok=True)
-    with connect() as c, sqlite3.connect(backup) as b: c.backup(b)
+    from storage import open_db
+    with connect() as c, open_db(backup) as b: c.backup(b)
     with connect() as c:
         c.execute('BEGIN IMMEDIATE')
         sql=c.execute("SELECT sql FROM sqlite_master WHERE name='approval_history'").fetchone()[0]

@@ -358,21 +358,6 @@ RULES:
 """
 
 
-def build_agent():
-    model = ChatGoogleGenerativeAI(
-        model=os.getenv(
-            "GEMINI_MODEL",
-            "gemini-flash-latest"
-        ),
-        temperature=0
-    )
-
-    return create_agent(
-        model,
-        TOOLS,
-        system_prompt=SYSTEM_PROMPT
-    )
-
 SYSTEM_PROMPT += '\nSTRICT NUMERICAL REPORTING RULES:\n\n1. Copy numerical statistics exactly from tool outputs.\n2. Never substitute faculty counts for teaching periods.\n3. Preserve zero values exactly as returned.\n4. Report department faculty, periods and averages separately.\n5. Do not invent, estimate or alter statistics.\n6. Distinguish unique students from seat allocations.\n7. Use active_published_version for published reports.\n8. Do not mix historical drafts with active statistics.\n9. If a value is missing, report it as unavailable.\n10. Cross-check department totals before responding.\n11. Do not recommend publishing outdated drafts.\n12. Clearly distinguish assigned faculty from all faculty.\n'
 
 
@@ -413,3 +398,19 @@ Do not include historical drafts in published-only reports.
 Dependency availability does not prove historical provenance.
 If information is missing, report it as unavailable.
 """
+
+# Built after every SYSTEM_PROMPT section above, so the agent gets the full prompt.
+def build_agent():
+    model = ChatGoogleGenerativeAI(
+        model=os.getenv(
+            "GEMINI_MODEL",
+            "gemini-flash-latest"
+        ),
+        temperature=0
+    )
+
+    return create_agent(
+        model,
+        TOOLS,
+        system_prompt=SYSTEM_PROMPT
+    )
