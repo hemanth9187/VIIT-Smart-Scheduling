@@ -1,5 +1,6 @@
 # CONSOLIDATED WORKFLOW UPGRADE
 import os
+import hashlib
 import hmac
 import json
 import pandas as pd
@@ -157,6 +158,29 @@ def draft_label(ident):
         f"{friendly_status(draft)}"
     )
 
+def schedule_select(title, option_ids, key, default_index=0):
+    """Schedule dropdown whose labels (which include the status) stay current.
+
+    Streamlit keeps showing a selected option's old text when only its label
+    changes, e.g. "Not Submitted" after approval was requested. The widget key
+    therefore follows the labels, and the chosen schedule is remembered
+    separately so the selection survives the key change."""
+    labels = {ident: draft_label(ident) for ident in option_ids}
+    signature = hashlib.sha1(
+        "|".join(labels[i] for i in option_ids).encode("utf-8")
+    ).hexdigest()[:10]
+    remembered = st.session_state.get("chosen_" + key)
+    selected = st.selectbox(
+        title,
+        option_ids,
+        format_func=labels.get,
+        index=option_ids.index(remembered) if remembered in option_ids else default_index,
+        key=f"{key}_{signature}"
+    )
+    st.session_state["chosen_" + key] = selected
+    return selected
+
+
 def friendly_text(content):
     if isinstance(content, str):
         for ident, ref in reference_map().items():
@@ -279,7 +303,7 @@ def render_module(title, module):
                 st.error(result["error"])
             elif result.get("draft_id"):
                 st.success("Schedule created. Request HoD approval when ready.")
-                st.session_state[f"select_{module}"] = result["draft_id"]
+                st.session_state[f"chosen_select_{module}"] = result["draft_id"]
             else:
                 st.warning("Result is not eligible for approval.")
 
@@ -329,17 +353,14 @@ def render_module(title, module):
         st.info("No current schedules. Enable previous versions to view history.")
         return
 
-    selected = st.selectbox(
+    option_ids = [r["id"] for r in module_rows]
+    selected = schedule_select(
         "Choose Schedule",
-        [r["id"] for r in module_rows],
-        format_func=draft_label,
-        index=next(
-            (
-                i for i, r in enumerate(module_rows)
-                if r["id"] == active.get(module)
-            ), 0
-        ),
-        key=f"select_{module}"
+        option_ids,
+        f"select_{module}",
+        default_index=next(
+            (i for i, ident in enumerate(option_ids) if ident == active.get(module)), 0
+        )
     )
 
     draft = store.get(selected)
@@ -706,13 +727,12 @@ elif page == "Approval & Publishing":
             st.info("This request no longer requires action. Check Approval History.")
 
         if target in options:
-            st.session_state["review_selection"] = target
+            st.session_state["chosen_review_selection"] = target
 
-        ident = st.selectbox(
+        ident = schedule_select(
             "Select schedule",
-            options,
-            format_func=draft_label,
-            key="review_selection"
+            list(options),
+            "review_selection"
         )
 
         draft = store.get(ident)
