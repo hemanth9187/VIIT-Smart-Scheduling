@@ -30,6 +30,7 @@ class Driver:
         self.at = testing.AppTest.from_file(str(ROOT / "app.py"), default_timeout=TIMEOUT)
         self.problems = []
         self.warnings = []
+        self.visited = []
 
     def run(self, where):
         self.at.run(timeout=TIMEOUT)
@@ -80,6 +81,7 @@ class Driver:
             return False
         radios[0].set_value(page)
         self.run(f"page '{page}'")
+        self.visited.append(page)
         return True
 
     def enter(self, role_button):
@@ -146,6 +148,15 @@ def test_every_page_and_full_approval_flow(app):
 
     published =[m for m in app.at.metric if m.label == "Published Modules"]
     report = "\n".join(app.problems)
+    from conftest import SUMMARY_LINES
+    SUMMARY_LINES.append(
+        f"Visited {len(app.visited)} page views as Admin and HoD; "
+        f"published modules: {published[0].value if published else 'unknown'} of {len(MODULE_PAGES)}; "
+        f"exceptions: {len(app.problems)}; error messages shown: {len(app.warnings)}"
+    )
+    for warning in app.warnings[:5]:
+        SUMMARY_LINES.append("Error message shown: " + warning)
+
     assert not app.problems, "UI problems:\n" + report
     if published:
         assert str(published[0].value) == str(len(MODULE_PAGES)), (
