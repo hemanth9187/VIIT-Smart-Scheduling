@@ -231,13 +231,68 @@ def setup_accounts():
     print("\nACCOUNT SETUP COMPLETED")
 
 
+def _sync_secret_password(username, password):
+    """When a hosting secret password is CHANGED, apply it to the existing account.
+
+    Only a fingerprint (salted PBKDF2 hash) of the last applied secret is kept.
+    An unchanged secret leaves the account alone, so a password reset through
+    the recovery screen is not overwritten on the next restart."""
+    with connect() as conn:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS cloud_secret_state ("
+            "username TEXT PRIMARY KEY, salt TEXT NOT NULL, fingerprint TEXT NOT NULL)"
+        )
+        row = conn.execute(
+            "SELECT salt, fingerprint FROM cloud_secret_state WHERE username = ?",
+            (username,)
+        ).fetchone()
+
+    if row and hmac.compare_digest(password_hash(password, row["salt"]), row["fingerprint"]):
+        return  # secret unchanged since it was last applied
+
+    with connect() as conn:
+        user = conn.execute(
+            "SELECT password_hash, salt FROM users WHERE username = ?",
+            (username,)
+        ).fetchone()
+        account_matches = user and hmac.compare_digest(
+            password_hash(password, user["salt"]), user["password_hash"]
+        )
+        if user and not account_matches:
+            salt = secrets.token_hex(32)
+            conn.execute(
+                "UPDATE users SET password_hash = ?, salt = ? WHERE username = ?",
+                (password_hash(password, salt), salt, username)
+            )
+        fp_salt = secrets.token_hex(32)
+        conn.execute(
+            "INSERT INTO cloud_secret_state(username, salt, fingerprint) VALUES (?, ?, ?) "
+            "ON CONFLICT(username) DO UPDATE SET salt = excluded.salt, "
+            "fingerprint = excluded.fingerprint",
+            (username, fp_salt, password_hash(password, fp_salt))
+        )
+    _clear_failures("login:" + username)
+
+
+_cloud_setup_key = None
+
+
 def setup_cloud_accounts():
     import os
+    global _cloud_setup_key
 
     accounts = [
         ("admin", "Administrator", "VIIT_ADMIN_PASSWORD", "admin"),
         ("hod", "Head of Department", "VIIT_HOD_PASSWORD", "hod")
     ]
+
+    # Streamlit re-runs app.py on every interaction; only redo this slow,
+    # hash-heavy setup when the process starts or a secret has changed.
+    key = (str(DB), hashlib.sha256("|".join(
+        os.getenv(env_key, "") for _, _, env_key, _ in accounts
+    ).encode("utf-8")).hexdigest())
+    if key == _cloud_setup_key and DB.exists():
+        return
 
     for username, name, env_key, role in accounts:
         password = os.getenv(env_key)
@@ -257,7 +312,9 @@ def setup_cloud_accounts():
                 (username,)
             ).fetchone()
 
-        if not existing:
+        if existing:
+            _sync_secret_password(username, password)
+        else:
             try:
                 create_user(username, name, password, role)
             except sqlite3.IntegrityError:
@@ -267,6 +324,8 @@ def setup_cloud_accounts():
                         (username,)
                     ).fetchone():
                         raise
+
+    _cloud_setup_key = key
 
 
 def reset_account_password(username, role, recovery_code, new_password):

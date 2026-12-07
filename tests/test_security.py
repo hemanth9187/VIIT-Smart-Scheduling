@@ -59,3 +59,36 @@ def test_recovery_lockout(accounts):
     for _ in range(accounts.MAX_FAILED_ATTEMPTS):
         accounts.reset_account_password("admin", "admin", "bad-code", "new-password-1")
     assert not accounts.reset_account_password("admin", "admin", "recovery-code-0123456789abcdefghijkl", "new-password-1")
+
+
+def restart(accounts, monkeypatch):
+    monkeypatch.setattr(accounts, "_cloud_setup_key", None)
+    accounts.setup_cloud_accounts()
+
+
+def test_changed_secret_updates_existing_account(accounts, monkeypatch):
+    monkeypatch.setenv("VIIT_HOD_PASSWORD", "old-hod-password")
+    restart(accounts, monkeypatch)
+    assert accounts.authenticate("hod", "old-hod-password")
+
+    monkeypatch.setenv("VIIT_HOD_PASSWORD", "new-hod-password")
+    restart(accounts, monkeypatch)
+    assert accounts.authenticate("hod", "new-hod-password")
+    assert accounts.authenticate("hod", "old-hod-password") is None
+
+
+def test_unchanged_secret_keeps_recovery_reset(accounts, monkeypatch):
+    monkeypatch.setenv("VIIT_ADMIN_PASSWORD", "admin-secret-pw")
+    restart(accounts, monkeypatch)
+    assert accounts.authenticate("admin", "admin-secret-pw")
+
+    assert accounts.reset_account_password(
+        "admin", "admin", "recovery-code-0123456789abcdefghijkl", "reset-by-user-1")
+    restart(accounts, monkeypatch)
+    assert accounts.authenticate("admin", "reset-by-user-1")
+
+
+def test_short_secret_stops_startup(accounts, monkeypatch):
+    monkeypatch.setenv("VIIT_HOD_PASSWORD", "short")
+    with pytest.raises(ValueError, match="VIIT_HOD_PASSWORD"):
+        restart(accounts, monkeypatch)
