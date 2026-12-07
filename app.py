@@ -30,6 +30,9 @@ from auth import initialize, setup_cloud_accounts, demo_mode, setup_demo_account
 initialize()
 if demo_mode():
     setup_demo_accounts()
+    from demo_seed import seed_demo
+    with st.spinner("Preparing demo schedules (first start only)…"):
+        seed_demo(store)
 else:
     setup_cloud_accounts()
 

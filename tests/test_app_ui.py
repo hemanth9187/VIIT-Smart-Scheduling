@@ -104,6 +104,8 @@ def app(tmp_path, monkeypatch):
     except ImportError:
         pass
     monkeypatch.setattr(auth, "ITERATIONS", 1000)
+    import demo_seed
+    monkeypatch.setattr(demo_seed, "_done", False)
     monkeypatch.setattr(auth, "_cloud_setup_key", None)
     for name in ("VIIT_DEMO_MODE", "VIIT_ADMIN_PASSWORD", "VIIT_HOD_PASSWORD", "GOOGLE_SHEET_ID"):
         monkeypatch.delenv(name, raising=False)
@@ -116,6 +118,13 @@ def test_every_page_and_full_approval_flow(app):
     assert any(b.label == ADMIN for b in app.at.button), "demo login buttons missing"
 
     app.enter(ADMIN)
+    app.go("Approval & Publishing")
+    seeded = [m for m in app.at.metric if m.label == "Published Modules"]
+    from conftest import SUMMARY_LINES
+    SUMMARY_LINES.append(
+        "Demo setup on first start published: "
+        f"{seeded[0].value if seeded else 'unknown'} of {len(MODULE_PAGES)} modules"
+    )
     for page in app.pages():
         app.go(page)
 
